@@ -6,7 +6,7 @@ import { LoggerTestingModule } from 'ngx-logger/testing';
 import { of } from 'rxjs';
 
 import { CoreModule, AppInjector } from '@modules/core';
-import { StoresModule } from '@modules/stores';
+import { InnovationStatusEnum, StoresModule } from '@modules/stores';
 import { InnovationDocumentsService } from '@modules/shared/services/innovation-documents.service';
 import { UserRoleEnum } from '@app/base/enums';
 
@@ -23,6 +23,10 @@ describe('Shared/Pages/Innovation/Documents/PageInnovationDocumentInfoComponent'
       declarations: [PageInnovationDocumentInfoComponent],
       providers: [
         { provide: PLATFORM_ID, useValue: 'browser' },
+        {
+          provide: 'APP_SERVER_ENVIRONMENT_VARIABLES',
+          useValue: { BASE_URL: 'http://localhost', BASE_PATH: '/', LOG_LEVEL: 'OFF' }
+        },
         {
           provide: ActivatedRoute,
           useValue: {
@@ -81,5 +85,107 @@ describe('Shared/Pages/Innovation/Documents/PageInnovationDocumentInfoComponent'
     component.gotoInfoPage();
 
     expect(backLinkSpy).toHaveBeenCalledWith('Go back', component.returnUrl);
+  });
+
+  describe('draft document navigation after reloading', () => {
+    beforeEach(() => {
+      fixture = TestBed.createComponent(PageInnovationDocumentInfoComponent);
+      component = fixture.componentInstance;
+      component.innovation = { ...component.innovation, status: InnovationStatusEnum.CREATED };
+      jest.spyOn(component['ctx'].user, 'isInnovator').mockReturnValue(true);
+      jest.spyOn(component['ctx'].layout, 'previousUrl').mockReturnValue(null);
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('uses the accessible record while the document context is still loading', () => {
+      const back = jest.spyOn(component, 'setBackLink');
+
+      component.gotoInfoPage();
+
+      expect(back).toHaveBeenCalledWith('Go back', `${component.baseUrl}/record`);
+    });
+
+    it('uses the persisted evidence parent once document information loads', () => {
+      const parent = `${component.baseUrl}/record/sections/EVIDENCE_OF_EFFECTIVENESS/evidences/Evidence001`;
+      jest
+        .spyOn(innovationDocumentsService, 'getDocumentInfo')
+        .mockReturnValue(
+          of({ context: { type: 'INNOVATION_EVIDENCE', id: 'Evidence001', descriptionUrl: parent } } as NonNullable<
+            PageInnovationDocumentInfoComponent['documentInfo']
+          >)
+        );
+      const back = jest.spyOn(component, 'setBackLink');
+
+      component.ngOnInit();
+
+      expect(back).toHaveBeenLastCalledWith('Go back', parent);
+    });
+
+    it('returns to a section parent when cancelling document deletion', () => {
+      const parent = `${component.baseUrl}/record/sections/TESTING_WITH_USERS`;
+      component.documentInfo = {
+        context: { type: 'INNOVATION_SECTION', id: 'TESTING_WITH_USERS', descriptionUrl: parent }
+      } as NonNullable<PageInnovationDocumentInfoComponent['documentInfo']>;
+      const back = jest.spyOn(component, 'setBackLink');
+      component.gotoDeletePage();
+
+      component.gotoInfoPage();
+
+      expect(back).toHaveBeenLastCalledWith('Go back', parent);
+      expect(component.pageStep).toBe('INFO');
+    });
+
+    it('preserves the normal section history when it exists', () => {
+      jest
+        .spyOn(component['ctx'].layout, 'previousUrl')
+        .mockReturnValue('/innovator/innovations/Innovation001/record/sections/all');
+      const back = jest.spyOn(component, 'setBackLink');
+
+      component.gotoInfoPage();
+
+      expect(back).toHaveBeenCalledWith('Go back');
+    });
+
+    it('preserves an explicit return URL for a draft', () => {
+      component.returnUrl = '/innovator/innovations/Innovation001/record/sections/all';
+      const back = jest.spyOn(component, 'setBackLink');
+
+      component.gotoInfoPage();
+
+      expect(back).toHaveBeenCalledWith('Go back', component.returnUrl);
+    });
+
+    it('returns to the persisted regulation parent for a draft', () => {
+      component.documentInfo = { context: { type: 'INNOVATION_REGULATIONS', id: 'DTAC' } } as NonNullable<
+        PageInnovationDocumentInfoComponent['documentInfo']
+      >;
+      const back = jest.spyOn(component, 'setBackLink');
+
+      component.gotoInfoPage();
+
+      expect(back).toHaveBeenCalledWith(
+        'Go back',
+        `${component.baseUrl}/record/sections/REGULATIONS_AND_STANDARDS/regulations/DTAC`
+      );
+    });
+
+    it('keeps the existing fallback for other roles', () => {
+      jest.spyOn(component['ctx'].user, 'isInnovator').mockReturnValue(false);
+      const back = jest.spyOn(component, 'setBackLink');
+
+      component.gotoInfoPage();
+
+      expect(back).toHaveBeenCalledWith('Go back', `${component.baseUrl}/documents`);
+    });
+
+    it('keeps the existing documents fallback for submitted innovations', () => {
+      component.innovation = { ...component.innovation, status: InnovationStatusEnum.IN_PROGRESS };
+      const back = jest.spyOn(component, 'setBackLink');
+
+      component.gotoInfoPage();
+
+      expect(back).toHaveBeenCalledWith('Go back', `${component.baseUrl}/documents`);
+    });
   });
 });
