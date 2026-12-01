@@ -17,7 +17,7 @@ export type UpdateUserInfo = {
   contactByPhone?: boolean;
   contactByEmail?: boolean;
   contactByPhoneTimeframe?: PhoneUserPreferenceEnum;
-  mobilePhone?: string;
+  mobilePhone?: string | null;
   contactDetails?: string;
   organisation?: {
     id: string;

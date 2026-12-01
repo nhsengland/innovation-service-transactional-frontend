@@ -57,7 +57,8 @@ export class PageInnovationSectionRegulationInfoComponent extends CoreComponent 
           width: 'full'
         });
 
-        this.setBackLink('Go back', `${this.baseUrl}/record/sections/REGULATIONS_AND_STANDARDS/regulations`);
+        const sectionUrl = `${this.baseUrl}/record/sections/REGULATIONS_AND_STANDARDS`;
+        this.setBackLink('Go back', this.ctx.user.isAssessment() ? sectionUrl : `${sectionUrl}/regulations`);
         this.setPageStatus('READY');
       });
   }

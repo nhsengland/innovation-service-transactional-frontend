@@ -25,11 +25,15 @@ import { DeepPartial } from '@app/base/types';
 import isUndefined from 'lodash/isUndefined';
 import omitBy from 'lodash/omitBy';
 
-type PendingUserNames = Pick<UserInfo, 'id' | 'givenName' | 'surname' | 'displayName'>;
+type PendingUserNames = Pick<UserInfo, 'id' | 'givenName' | 'surname' | 'displayName'> &
+  Partial<Pick<UserInfo, 'phone'>> & { expiresAt: number };
+
+const PENDING_CONTACT_TTL_MS = 15 * 60 * 1000;
 
 @Injectable()
 export class UserContextStore {
   private pendingNames?: PendingUserNames;
+  private volatileSelection?: Pick<DomainUserContext, 'id' | 'roleId'>;
   private readonly pendingNamesKey = 'pendingUserNames';
 
   // State
@@ -144,7 +148,19 @@ export class UserContextStore {
           return;
         }
         if (isPlatformBrowser(this.platformId)) {
-          this.pendingNames = { id: userId, ...names };
+          const phone =
+            body.mobilePhone !== undefined
+              ? body.mobilePhone
+              : this.pendingNames?.id === userId && this.hasValidPendingExpiry(this.pendingNames.expiresAt)
+                ? this.pendingNames.phone
+                : undefined;
+          // Acknowledged contact details are presentation only, never MFA verification.
+          this.pendingNames = {
+            id: userId,
+            ...names,
+            ...(phone !== undefined ? { phone } : {}),
+            expiresAt: Date.now() + PENDING_CONTACT_TTL_MS
+          };
           try {
             sessionStorage.setItem(this.pendingNamesKey, JSON.stringify(this.pendingNames));
           } catch {
@@ -178,6 +194,7 @@ export class UserContextStore {
   }
 
   signOut(): void {
+    this.volatileSelection = undefined;
     this.clear();
     this.clearPendingNames();
     try {
@@ -194,11 +211,17 @@ export class UserContextStore {
   }
 
   setUserContext(domainContext: UserContextType['domainContext']): void {
+    this.volatileSelection = undefined;
     if (isPlatformBrowser(this.platformId)) {
-      if (domainContext) {
-        LocalStorageHelper.setObjectItem('userContext', domainContext);
-      } else {
-        LocalStorageHelper.removeItem('userContext');
+      try {
+        if (domainContext) {
+          LocalStorageHelper.setObjectItem('userContext', domainContext);
+        } else {
+          LocalStorageHelper.removeItem('userContext');
+        }
+      } catch {
+        // Keep only the selection across authentication refreshes when storage is unavailable.
+        this.volatileSelection = domainContext ? { id: domainContext.id, roleId: domainContext.roleId } : undefined;
       }
     }
     this.state.update(state => ({ ...state, domainContext }));
@@ -233,14 +256,34 @@ export class UserContextStore {
         value.id &&
         typeof value.givenName === 'string' &&
         typeof value.surname === 'string' &&
-        typeof value.displayName === 'string'
+        typeof value.displayName === 'string' &&
+        this.hasValidPendingExpiry(value.expiresAt) &&
+        (value.phone === undefined || value.phone === null || typeof value.phone === 'string')
       ) {
-        return { id: value.id, givenName: value.givenName, surname: value.surname, displayName: value.displayName };
+        return {
+          id: value.id,
+          givenName: value.givenName,
+          surname: value.surname,
+          displayName: value.displayName,
+          expiresAt: value.expiresAt,
+          ...(value.phone !== undefined ? { phone: value.phone } : {})
+        };
       }
     } catch {
       // Invalid or unavailable storage is not an authentication failure.
     }
+    this.clearPendingNames();
     return undefined;
+  }
+
+  private hasValidPendingExpiry(expiresAt: unknown): expiresAt is number {
+    const now = Date.now();
+    return (
+      typeof expiresAt === 'number' &&
+      Number.isFinite(expiresAt) &&
+      expiresAt > now &&
+      expiresAt <= now + PENDING_CONTACT_TTL_MS
+    );
   }
 
   private clearPendingNames(): void {
@@ -260,19 +303,30 @@ export class UserContextStore {
       return user;
     }
     if (
+      !this.hasValidPendingExpiry(pending.expiresAt) ||
       pending.id !== user.id ||
       (pending.givenName === user.givenName &&
         pending.surname === user.surname &&
-        pending.displayName === user.displayName)
+        pending.displayName === user.displayName &&
+        (pending.phone === undefined || pending.phone === user.phone))
     ) {
       this.clearPendingNames();
       return user;
     }
-    return { ...user, givenName: pending.givenName, surname: pending.surname, displayName: pending.displayName };
+    return {
+      ...user,
+      givenName: pending.givenName,
+      surname: pending.surname,
+      displayName: pending.displayName,
+      ...(pending.phone !== undefined ? { phone: pending.phone } : {})
+    };
   }
 
   private calculateUserContext(user: UserInfo): void {
-    const savedContext = LocalStorageHelper.getObjectItem<DomainUserContext>('userContext');
+    const savedContext =
+      this.volatileSelection?.id === user.id
+        ? this.volatileSelection
+        : LocalStorageHelper.getObjectItem<DomainUserContext>('userContext');
     // Use storage only to remember the selection; role details come from the current account response.
     const savedSelection =
       savedContext?.id === user.id ? user.roles.find(role => role.id === savedContext.roleId) : undefined;
