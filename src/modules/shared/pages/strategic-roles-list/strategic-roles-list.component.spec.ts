@@ -56,13 +56,13 @@ describe('Champions and senior sponsors table', () => {
     ]);
     const bodyRows = Array.from(table.querySelectorAll('tbody tr'));
     expect(bodyRows).toHaveLength(3);
-    expect(bodyRows[0].children[1].textContent?.trim()).toBe('London');
+    expect(bodyRows[0].children[1].querySelector('.text-word-break')?.textContent?.trim()).toBe('London');
     expect(bodyRows[0].textContent).toContain('Alice');
     expect(bodyRows[0].textContent).toContain('Bob');
-    expect(bodyRows[1].children[1].textContent?.trim()).toBe('Manchester');
+    expect(bodyRows[1].children[1].querySelector('.text-word-break')?.textContent?.trim()).toBe('Manchester');
     expect(bodyRows[1].textContent).toContain('Carol');
     expect(bodyRows[1].textContent).toContain('No Senior Sponsor assigned');
     expect(bodyRows[1].textContent).not.toContain('Bob');
-    expect(bodyRows[2].children[1].textContent?.trim()).toBe('');
+    expect(bodyRows[2].children[1].querySelector('.text-word-break')?.textContent?.trim()).toBe('');
   });
 });

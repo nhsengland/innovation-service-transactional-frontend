@@ -7,7 +7,7 @@ import {
   InnovationDocumentInfoOutDTO,
   InnovationDocumentsService
 } from '@modules/shared/services/innovation-documents.service';
-import { ContextInnovationType } from '@modules/stores';
+import { ContextInnovationType, InnovationStatusEnum } from '@modules/stores';
 import { getAllSectionsListV3 } from '@modules/stores/innovation/innovation-record/ir-versions.config';
 
 @Component({
@@ -71,6 +71,7 @@ export class PageInnovationDocumentInfoComponent extends CoreComponent implement
         }
 
         this.canDelete = response.canDelete;
+        this.setInfoBackLink();
 
         this.setPageStatus('READY');
       },
@@ -82,16 +83,31 @@ export class PageInnovationDocumentInfoComponent extends CoreComponent implement
   }
 
   gotoInfoPage() {
+    this.setInfoBackLink();
+
+    this.setPageTitle('Document details', { width: '2.thirds' });
+    this.pageStep = 'INFO';
+  }
+
+  private setInfoBackLink(): void {
     if (this.returnUrl) {
       this.setBackLink('Go back', this.returnUrl);
     } else if (['/sections', '/support-summary'].some(i => this.ctx.layout.previousUrl()?.includes(i))) {
       this.setBackLink('Go back');
+    } else if (this.ctx.user.isInnovator() && this.innovation.status === InnovationStatusEnum.CREATED) {
+      // Drafts can open document details, but cannot open the general Documents list.
+      // Recover the persisted parent when a reload has cleared the navigation history.
+      const context = this.documentInfo?.context;
+      let parent = `${this.baseUrl}/record`;
+      if (context && ['INNOVATION_SECTION', 'INNOVATION_EVIDENCE'].includes(context.type) && context.descriptionUrl) {
+        parent = context.descriptionUrl;
+      } else if (context?.type === 'INNOVATION_REGULATIONS') {
+        parent = `${this.baseUrl}/record/sections/REGULATIONS_AND_STANDARDS/regulations/${context.id}`;
+      }
+      this.setBackLink('Go back', parent);
     } else {
       this.setBackLink('Go back', `${this.baseUrl}/documents`);
     }
-
-    this.setPageTitle('Document details', { width: '2.thirds' });
-    this.pageStep = 'INFO';
   }
 
   private getInternalReturnUrl(returnUrl?: string): string | undefined {
