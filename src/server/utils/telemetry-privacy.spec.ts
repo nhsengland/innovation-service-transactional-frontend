@@ -1,6 +1,21 @@
+/// <reference types="node" />
 import { createHmac } from 'crypto';
 
-import { AUTH_USER_ID_TAG, pseudonymiseUserId, scrubTelemetryIdentifiers, USER_HASH_PROPERTY } from './telemetry-privacy';
+import {
+  AUTH_USER_ID_TAG,
+  pseudonymiseUserId,
+  requesterLabel,
+  scrubTelemetryIdentifiers,
+  USER_HASH_PROPERTY
+} from './telemetry-privacy';
+
+describe('requesterLabel', () => {
+  it('never includes the user identifier', () => {
+    expect(requesterLabel({ session: { oid: 'some-oid' } })).toBe('a signed-in user');
+    expect(requesterLabel({ session: {} })).toBe('anonymous');
+    expect(requesterLabel({})).toBe('anonymous');
+  });
+});
 
 const KEY = 'unit-test-key';
 const OID = '6F1B2C3D-0000-4A5B-8C9D-ABCDEF012345';
@@ -25,7 +40,9 @@ describe('scrubTelemetryIdentifiers', () => {
   it('replaces the session user with a hash and removes raw identifiers', () => {
     const envelope: any = {
       tags: {},
-      data: { baseData: { properties: { authenticatedUser: OID, session: { oid: OID }, sessionId: 'abc', path: '/x' } } }
+      data: {
+        baseData: { properties: { authenticatedUser: OID, session: { oid: OID }, sessionId: 'abc', path: '/x' } }
+      }
     };
 
     expect(scrubTelemetryIdentifiers(envelope, OID, KEY)).toBe(true);

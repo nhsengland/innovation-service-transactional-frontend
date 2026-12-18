@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { createHmac } from 'crypto';
 
 /**
@@ -23,8 +24,8 @@ export function pseudonymiseUserId(userId: unknown, key: string | undefined): st
 }
 
 /** Who made the request, for log messages, without exposing the user identifier. */
-export function requesterLabel(req: { session?: { oid?: unknown } }): string {
-  return req?.session?.oid ? 'a signed-in user' : 'anonymous';
+export function requesterLabel(req: { session?: object }): string {
+  return (req?.session as { oid?: unknown } | undefined)?.oid ? 'a signed-in user' : 'anonymous';
 }
 
 /**
