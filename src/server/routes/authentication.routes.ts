@@ -14,6 +14,7 @@ import { Response, Router } from 'express';
 import { Agent } from 'https';
 import { getAppInsightsClient } from 'src/globals';
 import { ENVIRONMENT, REQUEST_TIMEOUT_MS } from '../config/constants.config';
+import { requesterLabel } from '../utils/telemetry-privacy';
 
 dotenv.config();
 
@@ -161,7 +162,7 @@ authenticationRouter.get(`${ENVIRONMENT.BASE_PATH}/signin/callback`, (req, res) 
       req.query.error_description.toString().includes('AADB2C90091')
     ) {
       getAppInsightsClient().trackTrace({
-        message: `[${req.method}] ${req.url} requested by ${(req.session as any).oid ?? 'anonymous'} canceled request`,
+        message: `[${req.method}] ${req.url} requested by ${requesterLabel(req)} canceled request`,
         severity: SeverityLevel.Error,
         properties: {
           authenticatedUser: (req.session as any).oid
@@ -170,9 +171,7 @@ authenticationRouter.get(`${ENVIRONMENT.BASE_PATH}/signin/callback`, (req, res) 
       res.redirect(ENVIRONMENT.BASE_URL);
     } else {
       getAppInsightsClient().trackTrace({
-        message: `[${req.method}] ${req.url} requested by ${
-          (req.session as any).oid ?? 'anonymous'
-        } failed because no code was provided`,
+        message: `[${req.method}] ${req.url} requested by ${requesterLabel(req)} failed because no code was provided`,
         severity: SeverityLevel.Error,
         properties: {
           params: req.params,
@@ -242,9 +241,7 @@ authenticationRouter.get(`${ENVIRONMENT.BASE_PATH}/signin/callback`, (req, res) 
     default:
       // We only have login callback for now
       getAppInsightsClient().trackTrace({
-        message: `[${req.method}] ${req.url} requested by ${
-          (req.session as any).oid ?? 'anonymous'
-        } failed because the state ${state} was not recognized`,
+        message: `[${req.method}] ${req.url} requested by ${requesterLabel(req)} failed because the state ${state} was not recognized`,
         severity: SeverityLevel.Warning,
         properties: {
           params: req.params,
@@ -293,7 +290,7 @@ authenticationRouter.get(`${ENVIRONMENT.BASE_PATH}/signup/callback`, (req, res) 
       req.query.error_description.toString().includes('AADB2C90091')
     ) {
       getAppInsightsClient().trackTrace({
-        message: `[${req.method}] ${req.url} requested by ${(req.session as any).oid ?? 'anonymous'} canceled request`,
+        message: `[${req.method}] ${req.url} requested by ${requesterLabel(req)} canceled request`,
         severity: SeverityLevel.Error,
         properties: {
           authenticatedUser: (req.session as any).oid
@@ -302,9 +299,7 @@ authenticationRouter.get(`${ENVIRONMENT.BASE_PATH}/signup/callback`, (req, res) 
       res.redirect(OAUTH_CONFIG.signoutRedirectUrl);
     } else {
       getAppInsightsClient().trackTrace({
-        message: `[${req.method}] ${req.url} requested by ${
-          (req.session as any).oid ?? 'anonymous'
-        } failed because no code was provided`,
+        message: `[${req.method}] ${req.url} requested by ${requesterLabel(req)} failed because no code was provided`,
         severity: SeverityLevel.Error,
         properties: {
           params: req.params,
